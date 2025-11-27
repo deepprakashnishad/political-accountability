@@ -1,0 +1,94 @@
+# -------------------------------------------------------
+# General
+# -------------------------------------------------------
+node_modules/
+dist/
+build/
+temp/
+.tmp/
+.cache/
+coverage/
+.DS_Store
+Thumbs.db
+
+# -------------------------------------------------------
+# React & Microfrontend Build Artifacts
+# -------------------------------------------------------
+/apps/*/node_modules/
+/apps/*/build/
+/apps/*/dist/
+/apps/*/.cache/
+/apps/*/.parcel-cache/
+/apps/*/.next/
+/apps/*/.turbo/
+
+# If microfrontends are in 'packages'
+/packages/*/node_modules/
+/packages/*/dist/
+/packages/*/build/
+/packages/*/.cache/
+
+# -------------------------------------------------------
+# Logs
+# -------------------------------------------------------
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.log
+
+# -------------------------------------------------------
+# Environment Files
+# -------------------------------------------------------
+.env
+.env.*.local
+.env.local
+.env.development.local
+.env.production.local
+.env.test.local
+
+# -------------------------------------------------------
+# IDE & System Files
+# -------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# -------------------------------------------------------
+# Storybook (optional)
+# -------------------------------------------------------
+storybook-static/
+.out/
+.out-tsc/
+
+# -------------------------------------------------------
+# Webpack Module Federation Produced Files
+# -------------------------------------------------------
+**/remoteEntry.js
+**/remoteEntry.js.map
+**/federation-stats.json
+
+# -------------------------------------------------------
+# Testing
+# -------------------------------------------------------
+/jest-cache/
+/jest-temp/
+/test-results/
+
+# -------------------------------------------------------
+# Monorepo Tools (Nx, Turborepo, Rush, Lerna)
+# -------------------------------------------------------
+turbo/
+.turbo/
+.nx/
+.rush/
+lerna-debug.log
+pnpm-lock.yaml
+
+# -------------------------------------------------------
+# OS Specific
+# -------------------------------------------------------
+ehthumbs.db
+Icon?
