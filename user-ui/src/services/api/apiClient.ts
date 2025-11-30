@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
+import { ChildAuthClient } from '../../../../shared/src/utils/authSharing';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:1337';
 
@@ -19,8 +20,15 @@ class ApiClient {
 
   private setupInterceptors(): void {
     this.client.interceptors.request.use(
-      (config) => {
-        const token = localStorage.getItem('auth_token');
+      async (config) => {
+        // Try to get token from parent iframe first
+        let token = await ChildAuthClient.getAuthToken();
+        
+        // Fallback to localStorage if no token from parent
+        if (!token) {
+          token = localStorage.getItem('auth_token');
+        }
+        
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
@@ -34,7 +42,10 @@ class ApiClient {
       (error) => {
         if (error.response?.status === 401) {
           localStorage.removeItem('auth_token');
-          window.location.href = '/login';
+          // Don't redirect in iframe - let parent handle auth
+          if (window.self === window.top) {
+            window.location.href = '/login';
+          }
         }
         
         // Log detailed error info for debugging
