@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { config } from '../config';
+import { ChildAuthClient } from '../../../../shared/src/utils/authSharing';
 
 class ApiClient {
   private client: AxiosInstance;
@@ -19,8 +20,15 @@ class ApiClient {
   private setupInterceptors(): void {
     // Request interceptor - add auth token
     this.client.interceptors.request.use(
-      (config) => {
-        const token = localStorage.getItem('admin_token');
+      async (config) => {
+        // Try to get token from parent iframe first
+        let token = await ChildAuthClient.getAuthToken();
+        
+        // Fallback to localStorage if no token from parent
+        if (!token) {
+          token = localStorage.getItem('admin_token');
+        }
+        
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }

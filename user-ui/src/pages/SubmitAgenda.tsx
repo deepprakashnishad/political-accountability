@@ -1,31 +1,39 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createUserAgenda } from '../services/api/userAgenda';
+import { getPredefinedAgendas } from '../services/api/predefinedAgendaService';
+import type { PredefinedAgenda } from '../types/index';
 
 export const SubmitAgenda: React.FC = () => {
   const [formData, setFormData] = useState({
-    title: '',
-    category: '',
+    agenda: '', // ID of predefined agenda
     position: 'support' as 'support' | 'oppose' | 'neutral',
-    description: '',
-    comment: '',
-    urgency: 'medium' as 'low' | 'medium' | 'high'
+    comment: ''
   });
+
+  const [agendas, setAgendas] = useState<PredefinedAgenda[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchingAgendas, setFetchingAgendas] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  const categories = [
-    'Healthcare',
-    'Education', 
-    'Economy',
-    'Environment',
-    'Infrastructure',
-    'Social Justice',
-    'Technology',
-    'Agriculture',
-    'Foreign Policy',
-    'Other'
-  ];
+  // Fetch predefined agendas on component mount
+  useEffect(() => {
+    const fetchAgendas = async () => {
+      try {
+        setFetchingAgendas(true);
+        const data = await getPredefinedAgendas();
+        setAgendas(data);
+        setError(null);
+      } catch (err) {
+        console.error('Failed to fetch agendas:', err);
+        setError('Failed to load available agendas. Please refresh the page.');
+      } finally {
+        setFetchingAgendas(false);
+      }
+    };
+
+    fetchAgendas();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,15 +42,11 @@ export const SubmitAgenda: React.FC = () => {
     setSuccess(false);
 
     try {
-      // Call the backend API to create user agenda
-      // Send simplified payload matching backend expectations
+      // Backend model expects: user (from auth), agenda (ID), position, comment
       const payload = {
-        title: formData.title,
-        category: formData.category,
-        description: formData.description,
-        position: formData.position,
-        comment: formData.comment,
-        urgency: formData.urgency
+        agenda: formData.agenda,        // ID of predefined agenda
+        position: formData.position,    // 'support' | 'oppose' | 'neutral'
+        comment: formData.comment       // optional user comment
       };
 
       console.log('📤 Sending payload to backend:', payload);
@@ -54,12 +58,9 @@ export const SubmitAgenda: React.FC = () => {
       
       // Reset form after success
       setFormData({
-        title: '',
-        category: '',
+        agenda: '',
         position: 'support',
-        description: '',
-        comment: '',
-        urgency: 'medium'
+        comment: ''
       });
 
       // Clear success message after 3 seconds
@@ -117,80 +118,65 @@ export const SubmitAgenda: React.FC = () => {
             <p className="text-red-800 font-medium">❌ {error}</p>
           </div>
         )}
-        {/* Title */}
+
+        {/* Loading state for agendas */}
+        {fetchingAgendas && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <p className="text-blue-800">Loading available agendas...</p>
+          </div>
+        )}
+
+        {/* Select Predefined Agenda */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Agenda Title *
+            Select an Agenda *
           </label>
-          <input
-            type="text"
+          <select
             required
-            value={formData.title}
-            onChange={(e) => handleChange('title', e.target.value)}
-            placeholder="e.g., Universal Healthcare Coverage"
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
+            disabled={fetchingAgendas}
+            value={formData.agenda}
+            onChange={(e) => handleChange('agenda', e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
+          >
+            <option value="">
+              {fetchingAgendas ? 'Loading agendas...' : 'Select an agenda'}
+            </option>
+            {agendas.map((agenda) => (
+              <option key={agenda.id} value={agenda.id}>
+                {agenda.title}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-gray-500 mt-1">
+            Choose from predefined agendas that align with your concerns
+          </p>
         </div>
 
-        {/* Category and Position */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Category *
-            </label>
-            <select
-              required
-              value={formData.category}
-              onChange={(e) => handleChange('category', e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">Select a category</option>
-              {categories.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Your Position *
-            </label>
-            <div className="flex space-x-2">
-              {[
-                { value: 'support', label: 'Support', color: 'green' },
-                { value: 'oppose', label: 'Oppose', color: 'red' },
-                { value: 'neutral', label: 'Neutral', color: 'blue' }
-              ].map(pos => (
-                <button
-                  key={pos.value}
-                  type="button"
-                  onClick={() => handleChange('position', pos.value)}
-                  className={`flex-1 py-2 px-3 rounded-lg border transition-colors ${
-                    formData.position === pos.value
-                      ? `bg-${pos.color}-100 border-${pos.color}-300 text-${pos.color}-800`
-                      : 'bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100'
-                  }`}
-                >
-                  {pos.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Description */}
+        {/* Your Position */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Detailed Description *
+          <label className="block text-sm font-medium text-gray-700 mb-3">
+            Your Position *
           </label>
-          <textarea
-            required
-            value={formData.description}
-            onChange={(e) => handleChange('description', e.target.value)}
-            placeholder="Describe your agenda in detail..."
-            rows={4}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
+          <div className="flex space-x-3">
+            {[
+              { value: 'support', label: 'Support', color: 'green' },
+              { value: 'oppose', label: 'Oppose', color: 'red' },
+              { value: 'neutral', label: 'Neutral', color: 'blue' }
+            ].map(pos => (
+              <button
+                key={pos.value}
+                type="button"
+                onClick={() => handleChange('position', pos.value)}
+                className={`flex-1 py-2 px-3 rounded-lg border transition-colors ${
+                  formData.position === pos.value
+                    ? `bg-${pos.color}-100 border-${pos.color}-500 text-${pos.color}-900 font-medium`
+                    : 'bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                {pos.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Comment */}
@@ -201,51 +187,28 @@ export const SubmitAgenda: React.FC = () => {
           <textarea
             value={formData.comment}
             onChange={(e) => handleChange('comment', e.target.value)}
-            placeholder="Why is this important to you?"
-            rows={2}
+            placeholder="Share your thoughts or reasoning (max 500 characters)"
+            rows={3}
+            maxLength={500}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           />
-        </div>
-
-        {/* Urgency */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            How urgent is this for you?
-          </label>
-          <div className="flex space-x-2">
-            {[
-              { value: 'low', label: 'Low Priority', color: 'gray' },
-              { value: 'medium', label: 'Medium Priority', color: 'blue' },
-              { value: 'high', label: 'High Priority', color: 'red' }
-            ].map(urgency => (
-              <button
-                key={urgency.value}
-                type="button"
-                onClick={() => handleChange('urgency', urgency.value)}
-                className={`flex-1 py-2 px-3 rounded-lg border transition-colors ${
-                  formData.urgency === urgency.value
-                    ? `bg-${urgency.color}-100 border-${urgency.color}-300 text-${urgency.color}-800`
-                    : 'bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                {urgency.label}
-              </button>
-            ))}
-          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            {formData.comment.length}/500 characters
+          </p>
         </div>
 
         {/* Submit Button */}
         <div className="flex space-x-4 pt-4">
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || fetchingAgendas}
             className="flex-1 bg-gray-500 text-white py-3 px-4 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || fetchingAgendas}
             className="flex-1 bg-blue-600 text-white py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? 'Submitting...' : 'Submit Agenda'}
@@ -257,10 +220,11 @@ export const SubmitAgenda: React.FC = () => {
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
         <h3 className="font-semibold text-blue-900 mb-2">How it works</h3>
         <ul className="text-blue-800 space-y-1 text-sm">
-          <li>• Your agenda will be matched with party promises and manifestos</li>
-          <li>• You'll see which parties support similar positions</li>
-          <li>• Track progress on promises related to your agenda</li>
-          <li>• Compare your priorities with other citizens</li>
+          <li>• Select a predefined agenda that matches your concern</li>
+          <li>• Choose your position: Support, Oppose, or Neutral</li>
+          <li>• Add a personal comment to explain your stance (optional)</li>
+          <li>• Your vote will be matched with party positions</li>
+          <li>• Track progress and compare with other citizens</li>
         </ul>
       </div>
     </div>

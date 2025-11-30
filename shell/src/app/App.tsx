@@ -1,46 +1,12 @@
-﻿import React, { Suspense } from "react"
+﻿import React, { Suspense, useEffect } from "react"
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom"
 import { useAuthStore } from "../store/authStore"
+import Login from "../pages/Login"
+import Signup from "../pages/Signup"
+import { ParentAuthBroadcaster } from "../utils/authSharing"
 
 const UserApp = React.lazy(() => import("../microfrontends/user-ui"))
 const AdminApp = React.lazy(() => import("../microfrontends/admin-ui"))
-
-const LoginPage = () => {
-  const navigate = useNavigate()
-  
-  const handleLogin = async (email: string) => {
-    await useAuthStore.getState().login(email, "password")
-    // Navigate after login
-    setTimeout(() => {
-      navigate(email.includes("admin") ? "/admin" : "/user")
-    }, 100)
-  }
-
-  return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <div className="max-w-md w-full bg-white rounded-lg shadow-md p-8">
-        <h2 className="text-2xl font-bold text-center text-gray-900 mb-8">Political Accountability Platform</h2>
-        <div className="space-y-4">
-          <button 
-            onClick={() => handleLogin("user@example.com")}
-            className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors font-medium"
-          >
-            Login as Citizen
-          </button>
-          <button 
-            onClick={() => handleLogin("admin@example.com")}
-            className="w-full bg-green-600 text-white py-3 px-4 rounded-lg hover:bg-green-700 transition-colors font-medium"
-          >
-            Login as Administrator
-          </button>
-        </div>
-        <div className="mt-6 text-center text-sm text-gray-600">
-          <p>Shell: localhost:5000 | User UI: localhost:5001 | Admin UI: localhost:5002</p>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 const Navigation = () => {
   const navigate = useNavigate()
@@ -99,6 +65,19 @@ const Navigation = () => {
 const App: React.FC = () => {
   const { isAuthenticated, user } = useAuthStore()
 
+  // Set up request handler for iframe children to request auth state
+  useEffect(() => {
+    ParentAuthBroadcaster.setupRequestHandler(() => {
+      const state = useAuthStore.getState()
+      return {
+        isAuthenticated: state.isAuthenticated,
+        user: state.user,
+        permissions: state.permissions,
+        token: state.auth_token,
+      }
+    })
+  }, [])
+
   return (
     <div className="min-h-screen bg-gray-100">
       {isAuthenticated && <Navigation />}
@@ -107,7 +86,11 @@ const App: React.FC = () => {
         <Suspense fallback={<div className="p-8 text-center">Loading...</div>}>
           <Routes>
             {!isAuthenticated ? (
-              <Route path="*" element={<LoginPage />} />
+              <>
+                <Route path="/login" element={<Login />} />
+                <Route path="/signup" element={<Signup />} />
+                <Route path="*" element={<Navigate to="/login" replace />} />
+              </>
             ) : (
               <>
                 <Route path="/user/*" element={<UserApp />} />
