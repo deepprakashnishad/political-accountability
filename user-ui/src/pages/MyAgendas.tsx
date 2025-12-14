@@ -1,55 +1,32 @@
-import React, { useState } from 'react';
-
-interface UserAgenda {
-  id: string;
-  title: string;
-  category: string;
-  position: 'support' | 'oppose' | 'neutral';
-  comment?: string;
-  createdAt: string;
-  matchedPromises: number;
-}
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { UserAgenda } from '../types';
+import { userAgendaService } from '../services/api/userAgendaService';
 
 export const MyAgendas: React.FC = () => {
   const [selectedPosition, setSelectedPosition] = useState<string>('all');
+  const [userAgendas, setUserAgendas] = useState<UserAgenda[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
-  const userAgendas: UserAgenda[] = [
-    {
-      id: '1',
-      title: 'Universal Healthcare Coverage',
-      category: 'Healthcare',
-      position: 'support',
-      comment: 'Essential for public welfare and economic stability',
-      createdAt: '2024-01-15',
-      matchedPromises: 3
-    },
-    {
-      id: '2',
-      title: 'Free College Education',
-      category: 'Education',
-      position: 'support',
-      comment: 'Should be accessible to all qualified students',
-      createdAt: '2024-01-10',
-      matchedPromises: 2
-    },
-    {
-      id: '3',
-      title: 'Carbon Tax Implementation',
-      category: 'Environment',
-      position: 'support',
-      createdAt: '2024-01-08',
-      matchedPromises: 1
-    },
-    {
-      id: '4',
-      title: 'Privatization of Public Utilities',
-      category: 'Infrastructure',
-      position: 'oppose',
-      comment: 'Public services should remain under public control',
-      createdAt: '2024-01-05',
-      matchedPromises: 2
-    }
-  ];
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await userAgendaService.getAll();
+        setUserAgendas(data || []);
+      } catch (err: any) {
+        console.error('Failed to load user agendas', err);
+        setError(err?.message || 'Failed to load agendas');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    load();
+  }, []);
 
   const positions = [
     { value: 'all', label: 'All Positions', color: 'gray' },
@@ -58,8 +35,8 @@ export const MyAgendas: React.FC = () => {
     { value: 'neutral', label: 'Neutral', color: 'blue' }
   ];
 
-  const filteredAgendas = selectedPosition === 'all' 
-    ? userAgendas 
+  const filteredAgendas = selectedPosition === 'all'
+    ? userAgendas
     : userAgendas.filter(agenda => agenda.position === selectedPosition);
 
   const getPositionColor = (position: string) => {
@@ -79,15 +56,48 @@ export const MyAgendas: React.FC = () => {
       default: return '📋';
     }
   };
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this agenda?')) return;
+    try {
+      await userAgendaService.delete(id);
+      setUserAgendas(prev => prev.filter(a => (a as any).id !== id));
+    } catch (err: any) {
+      console.error('Delete failed', err);
+      setError(err?.message || 'Failed to delete agenda');
+    }
+  };
+
+  const handleUpdatePosition = async (id: string, newPosition: UserAgenda['position']) => {
+    // optimistic update
+    const prev = userAgendas;
+    setUserAgendas(prevState => prevState.map(a => (a as any).id === id ? { ...a, position: newPosition } : a));
+    try {
+      await userAgendaService.update(id, { position: newPosition });
+    } catch (err: any) {
+      console.error('Update failed', err);
+      setError(err?.message || 'Failed to update agenda');
+      setUserAgendas(prev);
+    }
+  };
 
   return (
     <div className="space-y-6">
+      {loading && (
+        <div className="p-6 text-center">
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <div className="text-gray-600">Loading your agendas...</div>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded">{error}</div>
+      )}
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">My Agendas</h1>
           <p className="text-gray-600 mt-2">Your political positions and priorities</p>
         </div>
-        <button className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium">
+        <button onClick={() => navigate('/submit-agenda')} className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium">
           + Add New Agenda
         </button>
       </div>
@@ -119,10 +129,10 @@ export const MyAgendas: React.FC = () => {
                   <span className="text-xl">{getPositionIcon(agenda.position)}</span>
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-xl font-semibold text-gray-900 mb-2">{agenda.title}</h3>
+                  <h3 className="text-xl font-semibold text-gray-900 mb-2">{agenda.agenda?.title || 'Untitled'}</h3>
                   <div className="flex items-center space-x-4 text-sm text-gray-600 mb-2">
-                    <span className="bg-gray-100 px-2 py-1 rounded">#{agenda.category}</span>
-                    <span>Added {new Date(agenda.createdAt).toLocaleDateString()}</span>
+                    <span className="bg-gray-100 px-2 py-1 rounded">#{(agenda.agenda?.category as any)?.name || (agenda.agenda?.category as any) || 'General'}</span>
+                    <span>Added {new Date(agenda.createdAt || Date.now()).toLocaleDateString()}</span>
                   </div>
                   {agenda.comment && (
                     <p className="text-gray-700 bg-gray-50 p-3 rounded-lg">{agenda.comment}</p>
@@ -134,15 +144,20 @@ export const MyAgendas: React.FC = () => {
             <div className="flex justify-between items-center pt-4 border-t border-gray-200">
               <div className="flex items-center space-x-4">
                 <span className="text-sm text-gray-600">
-                  <strong>{agenda.matchedPromises}</strong> matching party promises
+                  <strong>{agenda.matchedPromises || 0}</strong> matching party promises
                 </span>
               </div>
               <div className="flex space-x-2">
-                <button className="px-4 py-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                <button onClick={() => { /* TODO: implement compare */ }} className="px-4 py-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
                   Compare
                 </button>
-                <button className="px-4 py-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                  Edit
+                <select value={agenda.position} onChange={(e) => handleUpdatePosition((agenda as any).id, e.target.value as any)} className="px-3 py-2 border rounded">
+                  <option value="support">Support</option>
+                  <option value="oppose">Oppose</option>
+                  <option value="neutral">Neutral</option>
+                </select>
+                <button onClick={() => handleDelete((agenda as any).id)} className="px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                  Delete
                 </button>
               </div>
             </div>

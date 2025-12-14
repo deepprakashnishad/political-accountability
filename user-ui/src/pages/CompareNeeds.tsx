@@ -1,41 +1,98 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { userAgendaService } from '../services/api/userAgendaService';
+import { partyService } from '../services/api/partyService';
+import { manifestoService } from '../services/api/manifestoService';
+import type { UserAgenda, PoliticalParty, ManifestoPoint } from '../types';
+
+type PartyMatch = {
+  party: string;
+  partyId?: string;
+  matches: Array<{ agendaId: string; alignment: number; status: string }>;
+};
 
 export const CompareNeeds: React.FC = () => {
   const [selectedAgenda, setSelectedAgenda] = useState('all');
+  const [userAgendas, setUserAgendas] = useState<UserAgenda[]>([]);
+  const [partyMatches, setPartyMatches] = useState<PartyMatch[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const comparisonData = {
-    userAgendas: [
-      { id: '1', title: 'Universal Healthcare Coverage', category: 'Healthcare' },
-      { id: '2', title: 'Free College Education', category: 'Education' },
-      { id: '3', title: 'Carbon Tax Implementation', category: 'Environment' },
-    ],
-    partyMatches: [
-      {
-        party: 'Democratic Party',
-        matches: [
-          { agendaId: '1', alignment: 95, status: 'promised' },
-          { agendaId: '2', alignment: 85, status: 'in_progress' },
-          { agendaId: '3', alignment: 90, status: 'promised' },
-        ]
-      },
-      {
-        party: 'Republican Party',
-        matches: [
-          { agendaId: '1', alignment: 25, status: 'opposed' },
-          { agendaId: '2', alignment: 30, status: 'opposed' },
-          { agendaId: '3', alignment: 40, status: 'neutral' },
-        ]
-      },
-      {
-        party: 'Green Party',
-        matches: [
-          { agendaId: '1', alignment: 100, status: 'completed' },
-          { agendaId: '2', alignment: 95, status: 'promised' },
-          { agendaId: '3', alignment: 100, status: 'in_progress' },
-        ]
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const agendas = await userAgendaService.getAll();
+        setUserAgendas(agendas || []);
+
+        const parties = await partyService.getParties();
+
+        // For each party, fetch manifestos and compute simple alignment
+        const partyMatchPromises = parties.map(async (p: PoliticalParty) => {
+          // fetch manifestos for this party
+          let manifestos = [] as any[];
+          try {
+            manifestos = await manifestoService.getByParty((p as any).id || (p as any)._id || (p as any).id);
+          } catch (e) {
+            // ignore manifesto fetch errors per-party
+            manifestos = [];
+          }
+
+          // Flatten points across manifestos
+          const points: ManifestoPoint[] = (manifestos || []).flatMap(m => (m.points || []).map((pt: any) => ({ ...pt })));
+
+          const matches = (agendas || []).map(a => {
+            const keywords = (a.agenda?.title || a.agenda?.description || a.agenda || a.comment || '')
+              .toString()
+              .toLowerCase()
+              .split(/\W+/)
+              .filter(Boolean);
+
+            if (points.length === 0 || keywords.length === 0) {
+              return { agendaId: (a as any).id || '', alignment: 0, status: 'neutral' };
+            }
+
+            let matchedPoints = 0;
+            const statusCounts: Record<string, number> = {};
+
+            for (const pt of points) {
+              const hay = ((pt.title || '') + ' ' + (pt.description || '')).toLowerCase();
+              for (const kw of keywords) {
+                if (hay.includes(kw)) {
+                  matchedPoints++;
+                  statusCounts[pt.status || 'not_started'] = (statusCounts[pt.status || 'not_started'] || 0) + 1;
+                  break;
+                }
+              }
+            }
+
+            const alignment = points.length === 0 ? 0 : Math.min(100, Math.round((matchedPoints / points.length) * 100));
+
+            // pick status by majority among matched points
+            let chosenStatus = 'neutral';
+            if (matchedPoints > 0) {
+              const ordered = Object.entries(statusCounts).sort((a, b) => b[1] - a[1]);
+              chosenStatus = ordered[0][0] || 'promised';
+            }
+
+            return { agendaId: (a as any).id || '', alignment, status: chosenStatus };
+          });
+
+          return { party: p.name || (p as any).title || 'Unknown', partyId: (p as any).id || (p as any)._id, matches } as PartyMatch;
+        });
+
+        const results = await Promise.all(partyMatchPromises);
+        setPartyMatches(results || []);
+      } catch (err: any) {
+        console.error('Compare load failed', err);
+        setError(err?.message || 'Failed to compute comparisons');
+      } finally {
+        setLoading(false);
       }
-    ]
-  };
+    };
+
+    load();
+  }, []);
 
   const getAlignmentColor = (alignment: number) => {
     if (alignment >= 80) return 'text-green-600 bg-green-100';
@@ -55,6 +112,9 @@ export const CompareNeeds: React.FC = () => {
     }
   };
 
+  if (loading) return <div className="p-6 text-center">Loading comparisons...</div>;
+  if (error) return <div className="p-6 text-red-600">{error}</div>;
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -68,8 +128,8 @@ export const CompareNeeds: React.FC = () => {
           className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         >
           <option value="all">All Agendas</option>
-          {comparisonData.userAgendas.map(agenda => (
-            <option key={agenda.id} value={agenda.id}>{agenda.title}</option>
+          {userAgendas.map(agenda => (
+            <option key={(agenda as any).id} value={(agenda as any).id}>{agenda.agenda?.title || agenda.comment || 'Agenda'}</option>
           ))}
         </select>
       </div>
@@ -80,27 +140,26 @@ export const CompareNeeds: React.FC = () => {
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                  Political Party
-                </th>
-                {comparisonData.userAgendas.map(agenda => (
-                  <th key={agenda.id} className="px-6 py-4 text-center text-sm font-semibold text-gray-900">
+                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Political Party</th>
+                {userAgendas.map(agenda => (
+                  <th key={(agenda as any).id} className="px-6 py-4 text-center text-sm font-semibold text-gray-900">
                     <div className="max-w-xs">
-                      <div className="font-medium">{agenda.title}</div>
-                      <div className="text-xs text-gray-600 mt-1">{agenda.category}</div>
+                      <div className="font-medium">{agenda.agenda?.title || agenda.comment}</div>
+                      <div className="text-xs text-gray-600 mt-1">{(agenda.agenda as any)?.category?.name || ''}</div>
                     </div>
                   </th>
                 ))}
-                <th className="px-6 py-4 text-center text-sm font-semibold text-gray-900">
-                  Overall Match
-                </th>
+                <th className="px-6 py-4 text-center text-sm font-semibold text-gray-900">Overall Match</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {comparisonData.partyMatches.map(party => {
+              {partyMatches.map(party => {
                 const overallMatch = Math.round(
-                  party.matches.reduce((sum, match) => sum + match.alignment, 0) / party.matches.length
+                  party.matches.reduce((sum, match) => sum + match.alignment, 0) / (party.matches.length || 1)
                 );
+
+                // optionally filter by selectedAgenda
+                const displayedMatches = selectedAgenda === 'all' ? party.matches : party.matches.filter(m => m.agendaId === selectedAgenda);
 
                 return (
                   <tr key={party.party} className="hover:bg-gray-50">
@@ -113,27 +172,21 @@ export const CompareNeeds: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    
-                    {party.matches.map(match => (
+
+                    {displayedMatches.map(match => (
                       <td key={match.agendaId} className="px-6 py-4 text-center">
                         <div className="flex flex-col items-center space-y-2">
-                          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getAlignmentColor(match.alignment)}`}>
-                            {match.alignment}%
-                          </span>
+                          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getAlignmentColor(match.alignment)}`}>{match.alignment}%</span>
                           <div className="flex items-center space-x-1 text-sm text-gray-600">
                             <span>{getStatusIcon(match.status)}</span>
-                            <span>
-                              {match.status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                            </span>
+                            <span>{match.status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</span>
                           </div>
                         </div>
                       </td>
                     ))}
-                    
+
                     <td className="px-6 py-4 text-center">
-                      <div className={`inline-flex items-center px-4 py-2 rounded-full text-lg font-bold ${getAlignmentColor(overallMatch)}`}>
-                        {overallMatch}%
-                      </div>
+                      <div className={`inline-flex items-center px-4 py-2 rounded-full text-lg font-bold ${getAlignmentColor(overallMatch)}`}>{overallMatch}%</div>
                     </td>
                   </tr>
                 );
@@ -167,22 +220,10 @@ export const CompareNeeds: React.FC = () => {
           <div>
             <p className="text-blue-800 font-medium mb-2">Status Icons:</p>
             <div className="space-y-1">
-              <div className="flex items-center space-x-2">
-                <span>✅</span>
-                <span>Promise completed</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <span>🔄</span>
-                <span>Work in progress</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <span>📋</span>
-                <span>Promise made</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <span>❌</span>
-                <span>Position opposed</span>
-              </div>
+              <div className="flex items-center space-x-2"><span>✅</span><span>Promise completed</span></div>
+              <div className="flex items-center space-x-2"><span>🔄</span><span>Work in progress</span></div>
+              <div className="flex items-center space-x-2"><span>📋</span><span>Promise made</span></div>
+              <div className="flex items-center space-x-2"><span>❌</span><span>Position opposed</span></div>
             </div>
           </div>
         </div>
