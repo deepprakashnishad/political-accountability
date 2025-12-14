@@ -1,21 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ChildAuthClient } from '../../../shared/src/utils/authSharing';
+import type { User } from '../types';
+import { AnalyticsDashboard } from '../components/user/AnalyticsDashboard';
 
 export const Profile: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'profile' | 'preferences' | 'activity'>('profile');
-  const [userData] = useState({
-    name: 'John Citizen',
-    email: 'john.citizen@example.com',
-    location: 'New York, USA',
-    bio: 'Active citizen interested in healthcare reform and environmental protection.',
-    joinDate: '2024-01-01'
-  });
+  const [userData, setUserData] = useState<User | null>(null);
+  const [loadingUser, setLoadingUser] = useState(true);
 
-  const userStats = {
-    agendasCreated: 5,
-    partiesTracked: 3,
-    promisesMonitored: 24,
-    comparisonsMade: 12
-  };
+  // (analytics dashboard renders live metrics)
 
   const recentActivity = [
     { action: 'Created agenda', details: 'Universal Healthcare Coverage', time: '2 hours ago' },
@@ -23,6 +16,40 @@ export const Profile: React.FC = () => {
     { action: 'Tracked promise', details: 'Green Party - Carbon Neutral 2030', time: '2 days ago' },
     { action: 'Updated profile', details: 'Added bio information', time: '3 days ago' }
   ];
+
+  useEffect(() => {
+    let mounted = true;
+    const loadCurrentUser = async () => {
+      setLoadingUser(true);
+      try {
+        const u = await ChildAuthClient.getCurrentUser();
+        if (mounted) setUserData(u);
+      } catch (err) {
+        // ignore - show empty state
+        console.warn('Failed to get current user from parent', err);
+      } finally {
+        if (mounted) setLoadingUser(false);
+      }
+    };
+
+    loadCurrentUser();
+
+    // subscribe to updates
+    const unsubscribe = ChildAuthClient.onAuthStateChanged((authState) => {
+      if (mounted) setUserData(authState.user);
+    });
+
+    // analytics dashboard will fetch metrics itself
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  if (loadingUser) {
+    return <div className="p-6 text-center">Loading profile...</div>;
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -37,16 +64,21 @@ export const Profile: React.FC = () => {
       <div className="bg-white rounded-xl shadow-md p-6">
         <div className="flex items-center space-x-6">
           <div className="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center text-white text-2xl font-bold">
-            JC
+            {(userData?.name || 'U')
+              .split(' ')
+              .map((s) => s[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()}
           </div>
           <div className="flex-1">
-            <h2 className="text-2xl font-bold text-gray-900">{userData.name}</h2>
-            <p className="text-gray-600">{userData.email}</p>
-            <p className="text-gray-600">{userData.location}</p>
-            <p className="text-gray-700 mt-2">{userData.bio}</p>
-            <p className="text-sm text-gray-500 mt-2">
-              Member since {new Date(userData.joinDate).toLocaleDateString()}
-            </p>
+            <h2 className="text-2xl font-bold text-gray-900">{userData?.name ?? 'Guest User'}</h2>
+            <p className="text-gray-600">{userData?.email ?? '—'}</p>
+            <p className="text-sm text-gray-500 mt-2">{userData?.role ? `Role: ${userData.role}` : ''}</p>
+            {userData?.phone && <p className="text-sm text-gray-500">Phone: {userData.phone}</p>}
+            {(userData?.area || userData?.city || userData?.state || userData?.pincode) && (
+              <p className="text-sm text-gray-500">{[userData?.area, userData?.city, userData?.state, userData?.pincode].filter(Boolean).join(', ')}</p>
+            )}
           </div>
           <button className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors">
             Edit Profile
@@ -54,24 +86,9 @@ export const Profile: React.FC = () => {
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-        <div className="bg-white rounded-xl shadow-md p-6 text-center">
-          <div className="text-2xl font-bold text-blue-600">{userStats.agendasCreated}</div>
-          <div className="text-sm text-gray-600">Agendas Created</div>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-6 text-center">
-          <div className="text-2xl font-bold text-green-600">{userStats.partiesTracked}</div>
-          <div className="text-sm text-gray-600">Parties Tracked</div>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-6 text-center">
-          <div className="text-2xl font-bold text-purple-600">{userStats.promisesMonitored}</div>
-          <div className="text-sm text-gray-600">Promises Monitored</div>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-6 text-center">
-          <div className="text-2xl font-bold text-orange-600">{userStats.comparisonsMade}</div>
-          <div className="text-sm text-gray-600">Comparisons Made</div>
-        </div>
+      {/* Analytics Dashboard (live) */}
+      <div>
+        <AnalyticsDashboard />
       </div>
 
       {/* Tabs */}
@@ -107,35 +124,63 @@ export const Profile: React.FC = () => {
                   <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
                   <input
                     type="text"
-                    value={userData.name}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    value={userData?.name ?? ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
                   <input
                     type="email"
-                    value={userData.email}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    value={userData?.email ?? ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
                   />
                 </div>
+
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Location</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
                   <input
                     type="text"
-                    value={userData.location}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    value={userData?.phone ?? ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Location (Area/City/State)</label>
+                  <input
+                    type="text"
+                    value={[userData?.area, userData?.city, userData?.state].filter(Boolean).join(', ') || ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Pincode</label>
+                  <input
+                    type="text"
+                    value={userData?.pincode ?? ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Member Since</label>
+                  <input
+                    type="text"
+                    value={userData?.joinDate ? new Date(userData.joinDate as any).toLocaleDateString() : ''}
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Bio</label>
-                <textarea
-                  value={userData.bio}
-                  rows={3}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
+
+              {/* Bio (optional) */}
               <button className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors">
                 Save Changes
               </button>

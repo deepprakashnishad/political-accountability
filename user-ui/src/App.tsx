@@ -6,7 +6,9 @@ import { Categories } from './pages/Categories';
 import { MyAgendas } from './pages/MyAgendas';
 import { SubmitAgenda } from './pages/SubmitAgenda';
 import { Parties } from './pages/Parties';
+import PartyDetail from './pages/PartyDetail';
 import { Manifestos } from './pages/Manifestos';
+import ManifestoDetail from './pages/ManifestoDetail';
 import { CompareNeeds } from './pages/CompareNeeds';
 import { Profile } from './pages/Profile';
 import { ChildAuthClient, SharedAuthState } from '../../shared/src/utils/authSharing';
@@ -56,7 +58,9 @@ const UserApp: React.FC = () => {
           <Route path="/my-agendas" element={<MyAgendas />} />
           <Route path="/submit-agenda" element={<SubmitAgenda />} />
           <Route path="/parties" element={<Parties />} />
+          <Route path="/parties/:id" element={<PartyDetail />} />
           <Route path="/manifestos" element={<Manifestos />} />
+          <Route path="/manifestos/:id" element={<ManifestoDetail />} />
           <Route path="/compare" element={<CompareNeeds />} />
           <Route path="/profile" element={<Profile />} />
         </Routes>
