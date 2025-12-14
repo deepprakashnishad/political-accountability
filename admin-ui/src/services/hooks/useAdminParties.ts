@@ -17,6 +17,7 @@ export const useParties = () => {
     queryFn: () => partyService.getParties(),
     staleTime: 5 * 60 * 1000, // 5 minutes
     retry: (failureCount, error: any) => {
+      console.log(`Retry attempt #${failureCount} for fetching parties due to error:`, error);
       // Don't retry on 4xx errors
       if (error?.response?.status >= 400 && error?.response?.status < 500) {
         return false;
@@ -76,5 +77,23 @@ export const useDeleteParty = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: partyKeys.lists() });
     },
+  });
+};
+
+export const useDashboardStats = () => {
+  return useQuery({
+    queryKey:['dashboard-stats'],
+    queryFn: partyService.getDashboardStats,
+    staleTime: 60 * 1000, // 1 minute
+    refetchOnWindowFocus: true,
+  });
+};
+
+export const usePartyHealthCheck = () => {
+  return useQuery({
+    queryKey: ['health-check'],
+    queryFn: partyService.healthCheck,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30 * 1000, // Check every 30 seconds
   });
 };

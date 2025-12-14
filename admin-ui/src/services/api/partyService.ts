@@ -1,5 +1,22 @@
 import { apiClient } from './apiClient';
 
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+}
+
+export interface DashboardStats {
+  totalParties: number;
+  activeParties: number;
+  inactiveParties: number;
+  activeCampaigns: number;
+  totalManifestos: number;
+  totalCandidates: number;
+  upcomingElections: number;
+};
+
 export interface PoliticalParty {
   id: string;
   name: string;
@@ -18,6 +35,8 @@ export interface CreatePartyRequest {
   description: string;
   foundedYear: number;
   state?: string;
+  logoUrl?: string;
+  website?: string;
 }
 
 export interface UpdatePartyRequest {
@@ -37,9 +56,9 @@ export interface ApiResponse<T> {
 export const partyService = {
   // Get all parties
   async getParties(): Promise<PoliticalParty[]> {
-    const response = await apiClient.get<PoliticalParty[]>('/api/parties');
-    console.log(response);
-    return response;
+    const response = await apiClient.get<ApiResponse<PoliticalParty[]>>('/api/parties');
+    console.log('Fetched parties:', response);
+    return response.data;
   },
 
   // Get party by ID
@@ -73,7 +92,13 @@ export const partyService = {
 
   // Health check
   async healthCheck(): Promise<{ status: string }> {
-    const response = await apiClient.get<{ status: string }>('/api/parties/health');
+    const response = await apiClient.get<{ status: string }>('/api/health');
     return response;
+  },
+
+  // Get dashboard stats
+  async getDashboardStats(): Promise<DashboardStats> {
+    const response = await apiClient.get<ApiResponse<DashboardStats>>('/api/admin/dashboard-stats');
+    return response.data;
   },
 };
